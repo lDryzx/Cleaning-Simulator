@@ -1,0 +1,334 @@
+-- === CLEANING SIMULATOR 2026 - ALL-IN-ONE HACKS by 6QWD (ENGLISH - FIXED FLY) ===
+-- Controls:
+-- E → Pure Noclip (pass through everything)
+-- F → Fly (WASD + Space/Ctrl to move, Shift = turbo speed)
+-- C → Cassette ESP (highlights cassettes + name)
+-- V → Dirt & Puddle ESP (dirts brown, puddles light blue)
+-- Press SPACE to close this HUD
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+
+local player = Players.LocalPlayer
+local playerName = player.Name
+
+-- Wait for your character in workspace.Players
+local workspacePlayers = workspace:WaitForChild("Players")
+local characterModel = workspacePlayers:WaitForChild(playerName, 15)
+if not characterModel then
+    warn("Character not found for " .. playerName)
+    return
+end
+
+local root = characterModel:WaitForChild("torso", 5)
+if not root then
+    warn("Torso not found for " .. playerName)
+    return
+end
+
+-- ==============================================
+--  HUD
+-- ==============================================
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "6QWD_HUD"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 440, 0, 340)
+mainFrame.Position = UDim2.new(0.5, -220, 0.5, -170)
+mainFrame.BackgroundColor3 = Color3.fromHex("#B6A4FF")
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 16)
+uiCorner.Parent = mainFrame
+
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 70)
+topBar.BackgroundColor3 = Color3.fromHex("#7DBBA5")
+topBar.BorderSizePixel = 0
+topBar.Parent = mainFrame
+
+local topCorner = Instance.new("UICorner")
+topCorner.CornerRadius = UDim.new(0, 16)
+topCorner.Parent = topBar
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 40)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "CLEANING SIMULATOR SCRIPT"
+titleLabel.TextColor3 = Color3.new(1, 1, 1)
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.TextSize = 28
+titleLabel.Parent = topBar
+
+local creatorLabel = Instance.new("TextLabel")
+creatorLabel.Size = UDim2.new(1, 0, 0, 30)
+creatorLabel.Position = UDim2.new(0, 0, 0, 40)
+creatorLabel.BackgroundTransparency = 1
+creatorLabel.Text = "Created by 6QWD"
+creatorLabel.TextColor3 = Color3.new(1, 1, 1)
+creatorLabel.Font = Enum.Font.GothamBold
+creatorLabel.TextSize = 20
+creatorLabel.Parent = topBar
+
+local controlsText = [[
+Controls:
+
+E → Pure Noclip (pass through everything)
+F → Fly (WASD + Space/Ctrl to move, Shift = turbo)
+C → Cassette ESP (highlights cassettes + name)
+V → Dirt & Puddle ESP (brown dirts, light blue puddles)
+
+Press SPACE to close this HUD
+]]
+
+local controlsLabel = Instance.new("TextLabel")
+controlsLabel.Size = UDim2.new(1, -40, 1, -100)
+controlsLabel.Position = UDim2.new(0, 20, 0, 90)
+controlsLabel.BackgroundTransparency = 1
+controlsLabel.Text = controlsText
+controlsLabel.TextColor3 = Color3.new(1, 1, 1)
+controlsLabel.Font = Enum.Font.GothamSemibold
+controlsLabel.TextSize = 18
+controlsLabel.TextXAlignment = Enum.TextXAlignment.Left
+controlsLabel.TextYAlignment = Enum.TextYAlignment.Top
+controlsLabel.TextWrapped = true
+controlsLabel.Parent = mainFrame
+
+-- Close HUD with SPACE
+UserInputService.InputBegan:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.Space then
+        screenGui:Destroy()
+    end
+end)
+
+StarterGui:SetCore("SendNotification", {
+    Title = "6QWD Hacks Loaded",
+    Text = "Detected user: " .. playerName .. "\nPress SPACE to view controls",
+    Duration = 6
+})
+
+-- ==============================================
+--  Pure Noclip (E)
+-- ==============================================
+
+local noclipEnabled = false
+local noclipConnection = nil
+local originalCanCollideN = {}
+
+local function toggleNoclip()
+    noclipEnabled = not noclipEnabled
+    if noclipEnabled then
+        originalCanCollideN = {}
+        for _, part in ipairs(characterModel:GetDescendants()) do
+            if part:IsA("BasePart") then
+                originalCanCollideN[part] = part.CanCollide
+            end
+        end
+        noclipConnection = RunService.Heartbeat:Connect(function()
+            for _, part in ipairs(characterModel:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
+            end
+            root.AssemblyLinearVelocity = Vector3.new(0,0,0)
+        end)
+        StarterGui:SetCore("SendNotification", {Title="Noclip ON", Text="Press E to disable", Duration=3})
+    else
+        if noclipConnection then noclipConnection:Disconnect() noclipConnection = nil end
+        for part, state in pairs(originalCanCollideN) do
+            if part and part.Parent then part.CanCollide = state end
+        end
+        root.AssemblyLinearVelocity = Vector3.new(0,0,0)
+        StarterGui:SetCore("SendNotification", {Title="Noclip OFF", Text="Disabled", Duration=3})
+    end
+end
+
+-- ==============================================
+--  Fly only (F) - Fixed and working
+-- ==============================================
+
+local flyEnabled = false
+local flySpeed = 60
+local flyConnection = nil
+
+local function toggleFly()
+    flyEnabled = not flyEnabled
+    
+    if flyEnabled then
+        local humanoid = characterModel:FindFirstChild("Humanoid")
+        if humanoid then humanoid:ChangeState(Enum.HumanoidStateType.Physics) end
+        
+        flyConnection = RunService.Heartbeat:Connect(function(dt)
+            local move = Vector3.new()
+            local cam = workspace.CurrentCamera.CFrame
+            
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cam.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cam.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cam.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cam.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0,1,0) end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0,1,0) end
+            
+            local currentSpeed = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and flySpeed * 2.5 or flySpeed
+            
+            if move.Magnitude > 0 then
+                root.CFrame = root.CFrame + move.Unit * currentSpeed * dt * 5
+            end
+            
+            root.AssemblyLinearVelocity = Vector3.new(0,0,0)
+            root.AssemblyAngularVelocity = Vector3.new(0,0,0)
+            root.Velocity = Vector3.new(0,0,0)
+        end)
+        
+        StarterGui:SetCore("SendNotification", {Title="Fly ON", Text="Press F to disable", Duration=3})
+    else
+        if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+        root.AssemblyLinearVelocity = Vector3.new(0,0,0)
+        root.Velocity = Vector3.new(0,0,0)
+        
+        local humanoid = characterModel:FindFirstChild("Humanoid")
+        if humanoid then humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end
+        
+        StarterGui:SetCore("SendNotification", {Title="Fly OFF", Text="Disabled", Duration=3})
+    end
+end
+
+-- ==============================================
+--  Cassette ESP (C)
+-- ==============================================
+
+local cassetteESPEnabled = false
+local cassetteESPList = {}
+
+local function toggleCassetteESP()
+    cassetteESPEnabled = not cassetteESPEnabled
+    if cassetteESPEnabled then
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Name:sub(1,8) == "Cassette" then
+                local h = Instance.new("Highlight")
+                h.Name = "CassetteESP"
+                h.Adornee = obj
+                h.FillTransparency = 1
+                h.OutlineTransparency = 0
+                h.OutlineColor = obj.Color
+                h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                h.Parent = obj
+
+                local b = Instance.new("BillboardGui")
+                b.Name = "CassetteName"
+                b.Adornee = obj
+                b.Size = UDim2.new(0,200,0,50)
+                b.StudsOffset = Vector3.new(0,2.5,0)
+                b.AlwaysOnTop = true
+                b.Parent = obj
+
+                local t = Instance.new("TextLabel")
+                t.Size = UDim2.new(1,0,1,0)
+                t.BackgroundTransparency = 1
+                t.Text = obj.Name
+                t.TextScaled = true
+                t.Font = Enum.Font.GothamBold
+                t.TextColor3 = obj.Color
+                t.TextStrokeTransparency = 0
+                t.Parent = b
+
+                table.insert(cassetteESPList, {h = h, b = b})
+            end
+        end
+        StarterGui:SetCore("SendNotification", {Title="Cassette ESP ON", Text="Press C to disable", Duration=3})
+    else
+        for _, e in ipairs(cassetteESPList) do
+            if e.h then e.h:Destroy() end
+            if e.b then e.b:Destroy() end
+        end
+        cassetteESPList = {}
+        StarterGui:SetCore("SendNotification", {Title="Cassette ESP OFF", Text="Disabled", Duration=3})
+    end
+end
+
+-- ==============================================
+--  Dirt & Puddle ESP (V)
+-- ==============================================
+
+local dirtPuddleESPEnabled = false
+local dirtPuddleESPList = {}
+
+local DIRT_COLOR = Color3.fromRGB(139, 69, 19)
+local PUDDLE_COLOR = Color3.fromRGB(173, 216, 230)
+
+local function toggleDirtPuddleESP()
+    dirtPuddleESPEnabled = not dirtPuddleESPEnabled
+    if dirtPuddleESPEnabled then
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                local ln = obj.Name:lower()
+                if ln:find("dirt") or ln:find("puddle") then
+                    local col = ln:find("dirt") and DIRT_COLOR or PUDDLE_COLOR
+                    local txt = ln:find("dirt") and "🟫 Dirt" or "💧 Puddle"
+
+                    local h = Instance.new("Highlight")
+                    h.Name = "DirtPuddleESP"
+                    h.Adornee = obj
+                    h.FillTransparency = 0.7
+                    h.OutlineTransparency = 0
+                    h.OutlineColor = col
+                    h.FillColor = col
+                    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    h.Parent = obj
+
+                    local b = Instance.new("BillboardGui")
+                    b.Name = "DirtPuddleName"
+                    b.Adornee = obj
+                    b.Size = UDim2.new(0,200,0,50)
+                    b.StudsOffset = Vector3.new(0,2.5,0)
+                    b.AlwaysOnTop = true
+                    b.Parent = obj
+
+                    local t = Instance.new("TextLabel")
+                    t.Size = UDim2.new(1,0,1,0)
+                    t.BackgroundTransparency = 1
+                    t.Text = txt .. "\n" .. obj.Name
+                    t.TextScaled = true
+                    t.Font = Enum.Font.GothamBold
+                    t.TextColor3 = col
+                    t.TextStrokeTransparency = 0
+                    t.Parent = b
+
+                    table.insert(dirtPuddleESPList, {h = h, b = b})
+                end
+            end
+        end
+        StarterGui:SetCore("SendNotification", {Title="Dirt/Puddle ESP ON", Text="Press V to disable", Duration=3})
+    else
+        for _, e in ipairs(dirtPuddleESPList) do
+            if e.h then e.h:Destroy() end
+            if e.b then e.b:Destroy() end
+        end
+        dirtPuddleESPList = {}
+        StarterGui:SetCore("SendNotification", {Title="Dirt/Puddle ESP OFF", Text="Disabled", Duration=3})
+    end
+end
+
+-- ==============================================
+--  Keybinds
+-- ==============================================
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    local key = input.KeyCode
+    if key == Enum.KeyCode.E then toggleNoclip()
+    elseif key == Enum.KeyCode.F then toggleFly()
+    elseif key == Enum.KeyCode.C then toggleCassetteESP()
+    elseif key == Enum.KeyCode.V then toggleDirtPuddleESP()
+    end
+end)
+
+print("6QWD All-in-One Hacks loaded for " .. playerName)
+print("Fly should now work perfectly - Press F to test")

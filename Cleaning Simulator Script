@@ -4,12 +4,14 @@
 -- F → Fly (WASD + Space/Ctrl to move, Shift = turbo speed)
 -- C → Cassette ESP (highlights cassettes + name)
 -- V → Dirt & Puddle ESP (dirts brown, puddles light blue)
+-- B → Grabbable ESP (highlights grabbable items in light purple)
 -- Press SPACE to close this HUD
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 local playerName = player.Name
@@ -38,8 +40,8 @@ screenGui.ResetOnSpawn = false
 screenGui.Parent = player:WaitForChild("PlayerGui")
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 440, 0, 340)
-mainFrame.Position = UDim2.new(0.5, -220, 0.5, -170)
+mainFrame.Size = UDim2.new(0, 480, 0, 390)
+mainFrame.Position = UDim2.new(0.5, -240, 0.5, -195)
 mainFrame.BackgroundColor3 = Color3.fromHex("#B6A4FF")
 mainFrame.BorderSizePixel = 0
 mainFrame.Parent = screenGui
@@ -84,6 +86,7 @@ E → Pure Noclip (pass through everything)
 F → Fly (WASD + Space/Ctrl to move, Shift = turbo)
 C → Cassette ESP (highlights cassettes + name)
 V → Dirt & Puddle ESP (brown dirts, light blue puddles)
+B → Grabbable ESP (light purple highlights on items)
 
 Press SPACE to close this HUD
 ]]
@@ -95,7 +98,7 @@ controlsLabel.BackgroundTransparency = 1
 controlsLabel.Text = controlsText
 controlsLabel.TextColor3 = Color3.new(1, 1, 1)
 controlsLabel.Font = Enum.Font.GothamSemibold
-controlsLabel.TextSize = 18
+controlsLabel.TextSize = 16
 controlsLabel.TextXAlignment = Enum.TextXAlignment.Left
 controlsLabel.TextYAlignment = Enum.TextYAlignment.Top
 controlsLabel.TextWrapped = true
@@ -317,6 +320,153 @@ local function toggleDirtPuddleESP()
 end
 
 -- ==============================================
+--  Grabbable ESP (B)
+-- ==============================================
+
+local grabbableESPEnabled = false
+local oldGrabbable = CoreGui:FindFirstChild("GrabbableESP_Folder")
+if oldGrabbable then oldGrabbable:Destroy() end
+
+local grabbableFolder = Instance.new("Folder")
+grabbableFolder.Name = "GrabbableESP_Folder"
+grabbableFolder.Parent = CoreGui
+
+local ESP_COLOR = Color3.fromRGB(190, 150, 255) -- violeta clarito
+
+-- Objetos que se excluyen por completo
+local BLACKLIST_NAMES = {
+    ["Flusher"] = true,     -- solo sirve para jalar la cadena
+    ["Toilet Lid"] = true,  -- solo sirve para abrir el inodoro
+    ["cleen"] = true,       -- efecto visual del mop mojado, no es un objeto aparte
+    
+    -- Exclusión de items que se consiguen con misiones (Ej: botella roja, etc.)
+    ["Red Bottle"] = true,
+    ["RedBottle"] = true,
+    ["Soda Bottle"] = true,
+    ["Special Bottle"] = true,
+    ["Quest Item"] = true
+}
+
+local BLACKLIST_PATHS = {
+    ["Workspace.extramess.Parking Garage.potted tree"] = true, -- maceta decorativa, sin limon
+}
+
+local RENAME_PATHS = {
+    ["Workspace.structures.Hoardings.potted tree"] = "Lemon", -- tiene el limon agarrable (marca al arbol entero, ignorar comportamiento)
+}
+
+local function isCharacterPart(inst)
+    local playerChar = player.Character
+    return playerChar and (inst == playerChar or inst:IsDescendantOf(playerChar))
+end
+
+local function getUnit(inst)
+    if inst.Parent and inst.Parent:IsA("Model") then
+        return inst.Parent
+    end
+    return inst
+end
+
+local function makeGrabbableESP(unit)
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "ESP_Highlight"
+    highlight.FillColor = ESP_COLOR
+    highlight.OutlineColor = ESP_COLOR
+    highlight.FillTransparency = 0.55
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = unit
+    highlight.Parent = grabbableFolder
+
+    local labelTarget = unit:IsA("BasePart") and unit or (unit.PrimaryPart or unit:FindFirstChildWhichIsA("BasePart"))
+    if labelTarget then
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "ESP_Name"
+        billboard.Size = UDim2.new(0, 180, 0, 40)
+        billboard.StudsOffset = Vector3.new(0, 2, 0)
+        billboard.AlwaysOnTop = true
+        billboard.Adornee = labelTarget
+        billboard.Parent = grabbableFolder
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, 0, 1, 0)
+        label.BackgroundTransparency = 1
+        label.TextColor3 = ESP_COLOR
+        label.TextStrokeTransparency = 0
+        label.TextStrokeColor3 = Color3.new(0, 0, 0)
+        label.Font = Enum.Font.GothamBold
+        label.TextScaled = true
+
+        label.Text = RENAME_PATHS[unit:GetFullName()] or unit.Name
+        label.Parent = billboard
+    end
+end
+
+local function toggleGrabbableESP()
+    grabbableESPEnabled = not grabbableESPEnabled
+    
+    -- Limpiar ejecuciones previas dentro de la carpeta
+    grabbableFolder:ClearAllChildren()
+    
+    if grabbableESPEnabled then
+        local seen = {}
+        local count = 0
+
+        -- Objetos con fisica real (Anchored = false)
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            if inst:IsA("BasePart") and inst.Anchored == false and not BLACKLIST_NAMES[inst.Name] then
+                local unit = getUnit(inst)
+                local path = unit:GetFullName()
+                if not isCharacterPart(unit) and not seen[unit] and not BLACKLIST_NAMES[unit.Name] and not BLACKLIST_PATHS[path] then
+                    seen[unit] = true
+                    makeGrabbableESP(unit)
+                    count += 1
+                end
+            end
+        end
+
+        -- Props conocidos aunque esten anclados (velas, sprays)
+        local candidateFolders = {}
+        local itemsFolder = workspace:FindFirstChild("Items")
+        if itemsFolder then
+            if itemsFolder:FindFirstChild("candles") then table.insert(candidateFolders, itemsFolder.candles) end
+            if itemsFolder:FindFirstChild("sprays") then table.insert(candidateFolders, itemsFolder.sprays) end
+        end
+
+        for _, folderInst in ipairs(candidateFolders) do
+            for _, inst in ipairs(folderInst:GetDescendants()) do
+                if inst:IsA("BasePart") and not BLACKLIST_NAMES[inst.Name] then
+                    local unit = getUnit(inst)
+                    local path = unit:GetFullName()
+                    if not seen[unit] and not BLACKLIST_NAMES[unit.Name] and not BLACKLIST_PATHS[path] then
+                        seen[unit] = true
+                        makeGrabbableESP(unit)
+                        count += 1
+                    end
+                end
+            end
+        end
+
+        -- Macetas / arboles con parte llamada "pot"
+        for _, inst in ipairs(workspace:GetDescendants()) do
+            if inst.Name == "pot" and inst:IsA("BasePart") then
+                local unit = getUnit(inst)
+                local path = unit:GetFullName()
+                if not seen[unit] and not BLACKLIST_NAMES[unit.Name] and not BLACKLIST_PATHS[path] then
+                    seen[unit] = true
+                    makeGrabbableESP(unit)
+                    count += 1
+                end
+            end
+        end
+
+        StarterGui:SetCore("SendNotification", {Title="Grabbable ESP ON", Text=string.format("%d items highlighted", count), Duration=3})
+    else
+        StarterGui:SetCore("SendNotification", {Title="Grabbable ESP OFF", Text="Disabled", Duration=3})
+    end
+end
+
+-- ==============================================
 --  Keybinds
 -- ==============================================
 
@@ -327,8 +477,9 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     elseif key == Enum.KeyCode.F then toggleFly()
     elseif key == Enum.KeyCode.C then toggleCassetteESP()
     elseif key == Enum.KeyCode.V then toggleDirtPuddleESP()
+    elseif key == Enum.KeyCode.B then toggleGrabbableESP()
     end
 end)
 
 print("6QWD All-in-One Hacks loaded for " .. playerName)
-print("Fly should now work perfectly - Press F to test")
+print("Fly, Noclip, Cassette ESP, Dirt/Puddle ESP, and Grabbable ESP ready.")
